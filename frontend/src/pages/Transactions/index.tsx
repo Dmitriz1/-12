@@ -1,102 +1,218 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, useMemo, useCallback, type FormEvent } from 'react';
 import { transactionsApi } from '../../api/transactions';
 import { useTransactions } from '../../hooks/useTransactions';
 import { useNotification } from '../../components/Notification/NotificationContext';
-import { TransactionList } from '../../components/transactions/TransactionList';
+import { useDebounce } from '../../hooks/useDebounce';
 import { BalanceSummary } from '../../components/transactions/BalanceSummary';
 import { Button } from '../../components/ui/Button';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import { Pagination } from '../../components/ui/Pagination';
 import { Spinner } from '../../components/ui/Spinner';
+import { SortableHeader } from '../../components/ui/SortableHeader';
+import { Table, type Column } from '../../components/ui/Table';
+import { formatCurrency, formatDate } from '../../utils/format';
+import { handleApiError } from '../../utils/apiErrorHandler';
 import inputStyles from '../../components/ui/Input.module.css';
 import shared from '../../styles/shared.module.css';
-import { handleApiError } from '../../utils/apiErrorHandler';
-import type { SortOrder, TransactionFilters, TransactionType } from '../../types';
+import type { SortOrder, TransactionFilters, TransactionType, Transaction } from '../../types';
 import styles from './Transactions.module.css';
 
-
 const PER_PAGE = 10;
-const MIN_SEARCH_LENGTH = 2; // ограничение backend (search: min_length=2)
 
-interface DraftFilters {
-  search: string;
-  category: string;
-  type: '' | TransactionType;
-}
-
-const EMPTY_FILTERS: DraftFilters = { search: '', category: '', type: '' };
+const FILTER_LABELS: Record<string, string> = {
+  search: 'Поиск',
+  category: 'Категория',
+  type: 'Тип',
+  min_amount: 'Мин. сумма',
+  max_amount: 'Макс. сумма',
+};
 
 export function Transactions() {
   const showNotification = useNotification();
 
-  const [page, setPage] = useState(1);
-  const [sortBy, setSortBy] = useState<NonNullable<TransactionFilters['sort_by']>>('created_at');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
-  const [draft, setDraft] = useState<DraftFilters>(EMPTY_FILTERS);
-  const [applied, setApplied] = useState<DraftFilters>(EMPTY_FILTERS);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  // Чистый JS парсер URL параметров вместо useSearchParams
+  const getUrlParams = () => new URLSearchParams(window.location.search);
 
-  const filters: TransactionFilters = {
+  // Инициализация из параметров строки браузера
+  const [page, setPage] = useState<number>(() => Number(getUrlParams().get('page')) || 1);
+  const [sortBy, setSortBy] = useState<NonNullable<TransactionFilters['sort_by']>>(() =>
+    (getUrlParams().get('sort_by') as any) || 'created_at'
+  );
+  const [sortOrder, setSortOrder] = useState<SortOrder>(() =>
+    (getUrlParams().get('sort_order') as SortOrder) || 'desc'
+  );
+
+  const [searchDraft, setSearchDraft] = useState(() => getUrlParams().get('search') || '');
+  const [categoryDraft, setCategoryDraft] = useState(() => getUrlParams().get('category') || '');
+  const [typeDraft, setTypeDraft] = useState<'' | TransactionType>(() =>
+    (getUrlParams().get('type') as any) || ''
+  );
+  const [minAmountDraft, setMinAmountDraft] = useState(() => getUrlParams().get('min_amount') || '');
+  const [maxAmountDraft, setMaxAmountDraft] = useState(() => getUrlParams().get('max_amount') || '');
+
+  const [appliedFilters, setAppliedFilters] = useState({
+    search: getUrlParams().get('search') || '',
+    category: getUrlParams().get('category') || '',
+    type: getUrlParams().get('type') || '',
+    min_amount: getUrlParams().get('min_amount') || '',
+    max_amount: getUrlParams().get('max_amount') || '',
+  });
+
+  const debouncedSearch = useDebounce(searchDraft, 500);
+
+  useEffect(() => {
+    setAppliedFilters(prev => {
+      if (prev.search === debouncedSearch.trim()) return prev;
+      setPage(1);
+      return { ...prev, search: debouncedSearch.trim() };
+    });
+  }, [debouncedSearch]);
+
+  // Синхронизация с URL
+  useEffect(() => {
+    const params = new URLSearchParams();
+
+    if (page > 1) params.set('page', String(page));
+    if (sortBy !== 'created_at') params.set('sort_by', sortBy);
+    if (sortOrder !== 'desc') params.set('sort_order', sortOrder);
+
+    Object.entries(appliedFilters).forEach(([key, value]) => {
+      if (value !== undefined && value !== '') {
+        params.set(key, String(value));
+      }
+    });
+
+    const newRelativePathQuery = window.location.pathname + '?' + params.toString();
+    window.history.pushState(null, '', newRelativePathQuery);
+  }, [appliedFilters, page, sortBy, sortOrder]);
+
+  const finalFilters: TransactionFilters = useMemo(() => ({
     page,
     per_page: PER_PAGE,
     sort_by: sortBy,
     sort_order: sortOrder,
-    search: applied.search || undefined,
-    category: applied.category || undefined,
-    type: applied.type || undefined,
-  };
+    search: appliedFilters.search || undefined,
+    category: appliedFilters.category || undefined,
+    type: (appliedFilters.type as TransactionType) || undefined,
+    min_amount: appliedFilters.min_amount ? Number(appliedFilters.min_amount) : undefined,
+    max_amount: appliedFilters.max_amount ? Number(appliedFilters.max_amount) : undefined,
+  }), [page, sortBy, sortOrder, appliedFilters]);
 
-  const { transactions, meta, loading, error, reload } = useTransactions(filters);
+  const { transactions, meta, loading, error, reload } = useTransactions(finalFilters);
 
-  // Если удалили последнюю запись на странице — возвращаемся на предыдущую
   useEffect(() => {
     if (!loading && meta && meta.items.length === 0 && page > 1) {
       setPage(Math.max(1, meta.total_pages));
     }
   }, [loading, meta, page]);
 
-  function handleSort(field: string) {
+  const handleSort = useCallback((field: string) => {
     if (sortBy === field) {
-      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+      setSortOrder(prev => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
-      setSortBy(field as typeof sortBy);
+      setSortBy(field as any);
       setSortOrder('asc');
     }
     setPage(1);
-  }
+  }, [sortBy]);
 
-  function applyFilters(e: FormEvent) {
+  const handleApplyFilters = (e: FormEvent) => {
     e.preventDefault();
-    const search = draft.search.trim();
-    if (search && search.length < MIN_SEARCH_LENGTH) {
-      showNotification(`Поиск: минимум ${MIN_SEARCH_LENGTH} символа`, 'error');
+    if (minAmountDraft && maxAmountDraft && Number(minAmountDraft) > Number(maxAmountDraft)) {
+      showNotification('Минимальная сумма не может быть больше максимальной', 'error');
       return;
     }
-    setApplied({ ...draft, search, category: draft.category.trim() });
+    setAppliedFilters({
+      search: searchDraft.trim(),
+      category: categoryDraft.trim(),
+      type: typeDraft,
+      min_amount: minAmountDraft,
+      max_amount: maxAmountDraft,
+    });
     setPage(1);
-  }
+  };
 
-  function resetFilters() {
-    setDraft(EMPTY_FILTERS);
-    setApplied(EMPTY_FILTERS);
+  const handleResetAll = useCallback(() => {
+    setSearchDraft('');
+    setCategoryDraft('');
+    setTypeDraft('');
+    setMinAmountDraft('');
+    setMaxAmountDraft('');
+    setAppliedFilters({ search: '', category: '', type: '', min_amount: '', max_amount: '' });
     setPage(1);
-  }
+  }, []);
 
-  async function handleDelete(id: number) {
-    if (!window.confirm('Удалить транзакцию?')) return;
+  const handleRemoveChip = useCallback((key: string) => {
+    if (key === 'search') setSearchDraft('');
+    if (key === 'category') setCategoryDraft('');
+    if (key === 'type') setTypeDraft('');
+    if (key === 'min_amount') setMinAmountDraft('');
+    if (key === 'max_amount') setMaxAmountDraft('');
+
+    setAppliedFilters(prev => ({ ...prev, [key]: '' }));
+    setPage(1);
+  }, []);
+
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const handleDelete = async (id: number) => {
+    if (!window.confirm('Вы действительно хотите удалить эту транзакцию?')) return;
     try {
       setDeletingId(id);
       await transactionsApi.delete(id);
-      showNotification('Транзакция удалена', 'success');
+      showNotification('Транзакция успешно удалена', 'success');
       reload();
     } catch (err) {
       showNotification(handleApiError(err), 'error');
     } finally {
       setDeletingId(null);
     }
-  }
+  };
 
-  const hasFilters = Boolean(applied.search || applied.category || applied.type);
+  const activeChips = useMemo(() => {
+    return Object.entries(appliedFilters).filter(([_, val]) => val !== '');
+  }, [appliedFilters]);
+
+  const columns: Column<Transaction>[] = [
+    { key: 'title', title: <SortableHeader label="Название" field="title" sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} /> },
+    { key: 'category', title: <SortableHeader label="Категория" field="category" sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} /> },
+    {
+      key: 'type',
+      title: 'Тип',
+      render: (value) => (
+        <span className={`${shared.badge} ${value === 'income' ? shared.badgeIncome : shared.badgeExpense}`}>
+          {value === 'income' ? 'Доход' : 'Расход'}
+        </span>
+      ),
+    },
+    {
+      key: 'amount',
+      title: <SortableHeader label="Сумма" field="amount" sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} />,
+      cellClassName: (row) => (row.type === 'income' ? shared.amountIncome : shared.amountExpense),
+      render: (value, row) => (
+        <>
+          {row.type === 'income' ? '+' : '-'}
+          {formatCurrency(value as number)}
+        </>
+      ),
+    },
+    {
+      key: 'created_at',
+      title: <SortableHeader label="Дата" field="created_at" sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} />,
+      render: (value) => formatDate(String(value)),
+    },
+    {
+      key: 'id',
+      title: '',
+      render: (_, row) => (
+        <div className={shared.rowActions}>
+          <ButtonLink to={`/transactions/${row.id}/edit`} variant="secondary">Редактировать</ButtonLink>
+          <Button variant="danger" onClick={() => handleDelete(row.id)} disabled={deletingId === row.id}>
+            {deletingId === row.id ? '...' : '✕'}
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div>
@@ -106,97 +222,134 @@ export function Transactions() {
       </div>
 
       <BalanceSummary transactions={transactions} />
-      <p className={shared.hint}>Баланс рассчитан по транзакциям на текущей странице.</p>
 
-      <section className={styles.panel}>
-        <form className={shared.toolbar} onSubmit={applyFilters} aria-label="Фильтры">
+      <section className={styles.panel} style={{ marginBottom: '16px' }}>
+        <form className={shared.toolbar} onSubmit={handleApplyFilters} aria-label="Панель фильтров">
           <div className={shared.toolbarGrow}>
-            <label htmlFor="filter-search" className={inputStyles.label}>
-              Поиск
-            </label>
+            <label htmlFor="search-field" className={inputStyles.label}>Поиск (Текст)</label>
             <input
-              id="filter-search"
+              id="search-field"
               className={inputStyles.input}
-              placeholder="Название или категория..."
-              value={draft.search}
-              onChange={(e) => setDraft({ ...draft, search: e.target.value })}
+              placeholder="Название операции..."
+              value={searchDraft}
+              onChange={(e) => setSearchDraft(e.target.value)}
             />
           </div>
           <div>
-            <label htmlFor="filter-category" className={inputStyles.label}>
-              Категория
-            </label>
+            <label htmlFor="category-field" className={inputStyles.label}>Категория</label>
             <input
-              id="filter-category"
+              id="category-field"
               className={inputStyles.input}
-              placeholder="Все категории"
-              value={draft.category}
-              onChange={(e) => setDraft({ ...draft, category: e.target.value })}
+              placeholder="Напр: Еда"
+              value={categoryDraft}
+              onChange={(e) => setCategoryDraft(e.target.value)}
             />
           </div>
           <div>
-            <label htmlFor="filter-type" className={inputStyles.label}>
-              Тип
-            </label>
+            <label htmlFor="type-field" className={inputStyles.label}>Тип операции</label>
             <select
-              id="filter-type"
+              id="type-field"
               className={inputStyles.input}
-              value={draft.type}
-              onChange={(e) =>
-                setDraft({ ...draft, type: e.target.value as DraftFilters['type'] })
-              }
+              value={typeDraft}
+              onChange={(e) => setTypeDraft(e.target.value as any)}
             >
-              <option value="">Все</option>
-              <option value="income">Доход</option>
-              <option value="expense">Расход</option>
+              <option value="">Все операции</option>
+              <option value="income">Только доходы</option>
+              <option value="expense">Только расходы</option>
             </select>
           </div>
-          <Button type="submit">Применить фильтры</Button>
-          <Button type="button" variant="ghost" onClick={resetFilters}>
-            Сбросить
-          </Button>
+          <div>
+            <label className={inputStyles.label}>Сумма (От — До)</label>
+            <div style={{ display: 'flex', gap: '4px' }}>
+              <input
+                type="number"
+                className={inputStyles.input}
+                style={{ width: '90px' }}
+                placeholder="Мин"
+                value={minAmountDraft}
+                onChange={(e) => setMinAmountDraft(e.target.value)}
+              />
+              <input
+                type="number"
+                className={inputStyles.input}
+                style={{ width: '90px' }}
+                placeholder="Макс"
+                value={maxAmountDraft}
+                onChange={(e) => setMaxAmountDraft(e.target.value)}
+              />
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
+            <Button type="submit" variant="primary">Применить</Button>
+            <Button type="button" variant="secondary" onClick={handleResetAll}>Сбросить</Button>
+          </div>
         </form>
 
-        {loading && <Spinner />}
-
-        {error && (
-          <div role="alert" className={shared.errorBox}>
-            <span>{error}</span>
-            <Button variant="secondary" onClick={reload}>
-              Повторить
+        {activeChips.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.85rem', color: 'var(--color-text-secondary)' }}>Активные фильтры:</span>
+            {activeChips.map(([key, value]) => (
+              <div key={key} style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 10px',
+                background: '#e3f2fd',
+                borderRadius: '16px',
+                fontSize: '0.85rem',
+                color: '#1e88e5',
+                fontWeight: 500
+              }}>
+                {FILTER_LABELS[key] || key}: {value === 'income' ? 'Доход' : value === 'expense' ? 'Расход' : value}
+                <button type="button" onClick={() => handleRemoveChip(key)} style={{
+                  background: 'none', border: 'none', color: '#1e88e5', cursor: 'pointer', fontWeight: 'bold', padding: '0 4px'
+                }}>✕</button>
+              </div>
+            ))}
+            <Button variant="ghost" onClick={handleResetAll} style={{ padding: '2px 8px', fontSize: '0.8rem' }}>
+              Очистить все
             </Button>
           </div>
         )}
-
-        {!loading && !error && transactions.length === 0 && (
-          <p className={shared.emptyState}>
-            {hasFilters
-              ? 'Ничего не найдено. Измените условия поиска.'
-              : 'Транзакций пока нет. Добавьте первую!'}
-          </p>
-        )}
-
-        {!error && transactions.length > 0 && (
-          <TransactionList
-            transactions={transactions}
-            onDelete={handleDelete}
-            sortBy={sortBy}
-            sortOrder={sortOrder}
-            onSort={handleSort}
-            deletingId={deletingId}
-          />
-        )}
-
-        {meta && !error && (
-          <Pagination
-            page={meta.page}
-            totalPages={meta.total_pages}
-            total={meta.total}
-            disabled={loading}
-            onPageChange={setPage}
-          />
-        )}
       </section>
+
+      {loading && <Spinner />}
+
+      {error && (
+        <div style={{ textAlign: 'center', padding: '24px', color: 'red' }}>
+          <p>{error}</p>
+          <Button variant="secondary" onClick={reload} style={{ marginTop: '8px' }}>
+            Повторить
+          </Button>
+        </div>
+      )}
+
+      {!loading && !error && transactions.length === 0 && (
+        <div style={{ textAlign: 'center', padding: '24px' }}>
+          <p>Транзакции не найдены по выбранным фильтрам.</p>
+          {activeChips.length > 0 && (
+            <Button variant="secondary" onClick={handleResetAll} style={{ marginTop: '8px' }}>
+              Сбросить фильтры
+            </Button>
+          )}
+        </div>
+      )}
+
+      {!loading && !error && transactions.length > 0 && (
+        <Table
+          data={transactions}
+          columns={columns}
+          rowKey={(tx) => tx.id}
+        />
+      )}
+
+      {meta && !error && meta.total_pages > 1 && (
+        <Pagination
+          currentPage={page}
+          totalPages={meta.total_pages}
+          onPageChange={setPage}
+        />
+      )}
     </div>
   );
 }
