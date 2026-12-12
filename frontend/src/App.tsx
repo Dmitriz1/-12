@@ -7,8 +7,7 @@ import { Register } from './pages/Register';
 import { Transactions } from './pages/Transactions';
 import { TransactionFormPage } from './pages/Transactions/TransactionFormPage';
 import { Analytics } from './pages/Analytics';
-import { GroupsList, GroupForm } from './pages/Groups';
-import { UsersList, UserForm } from './pages/Users';
+import { GroupsList, GroupForm, GroupTransactionsUsers } from './pages/Groups';
 import { NotFound } from './pages/NotFound';
 
 export function App() {
@@ -75,27 +74,11 @@ export function App() {
           }
         />
         <Route
-          path="/users"
+          path="/groups/:id"
           element={
-            <ProtectedRoute>
-              <UsersList />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/users/new"
-          element={
-            <ProtectedRoute>
-              <UserForm />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/users/:id/edit"
-          element={
-            <ProtectedRoute>
-              <UserForm />
-            </ProtectedRoute>
+          <ProtectedRoute>
+            <GroupTransactionsUsers />
+          </ProtectedRoute>
           }
         />
         <Route path="*" element={<NotFound />} />

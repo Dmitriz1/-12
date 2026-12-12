@@ -15,6 +15,7 @@ from app.schemas.transaction import (
     TransactionResponseMetaData
 )
 from app.services.transaction_service import TransactionService
+from app.schemas.input_data import TransactionSortParams, TransactionFilters
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
@@ -43,31 +44,13 @@ async def create(
 async def get_all(
     service: TransactionService = Depends(),
     user_id: int = Depends(auth_required),
-    page: int = Query(1, ge=1),
-    per_page: int = Query(25, ge=1, le=100),
-    sort_by: str = Query("created_at", description="Поле сортировки"),
-    sort_order: str = Query("desc", pattern="^(asc|desc)$"),
-    category: Optional[str] = None,
-    dt_from: Optional[datetime] = None,
-    dt_to: Optional[datetime] = None,
-    type: Optional[str] = Query(None, pattern="^(income|expense)$"),
-    search: Optional[str] = Query(None, min_length=2),
-    min_amount: Optional[float] = Query(None, ge=0),
-    max_amount: Optional[float] = Query(None, ge=0),
+    sort_params: TransactionSortParams = Query(),
+    filters: TransactionFilters = Query()
 ):
     return await service.get_transactions(
         user_id,
-        category=category,
-        dt_from=dt_from,
-        dt_to=dt_to,
-        type=type,
-        sort_by=sort_by,
-        sort_order=sort_order,
-        page=page,
-        per_page=per_page,
-        search=search,
-        min_amount=min_amount,
-        max_amount=max_amount,
+        sort_params=sort_params,
+        filters=filters
     )
 
 

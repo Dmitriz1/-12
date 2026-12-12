@@ -10,5 +10,6 @@ class User(Base):
     username = Column(String, unique=True, nullable=False)
     password = Column(String, nullable=False)
 
-    transactions = relationship("Transaction", back_populates="user")
+    transactions = relationship("Transaction", back_populates="user", cascade="all, delete-orphan")
     groups = relationship("Group", back_populates="owner")
+    group_members = relationship("GroupMember", back_populates="member", cascade="all, delete-orphan")

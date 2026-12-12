@@ -16,6 +16,7 @@ import inputStyles from '../../components/ui/Input.module.css';
 import shared from '../../styles/shared.module.css';
 import type { SortOrder, TransactionFilters, TransactionType, Transaction } from '../../types';
 import styles from './Transactions.module.css';
+import { AddTransactionToGroup } from './AddTransactionToGroup';
 
 const PER_PAGE = 10;
 
@@ -34,7 +35,7 @@ export function Transactions() {
   const getUrlParams = () => new URLSearchParams(window.location.search);
 
   // Инициализация из параметров строки браузера
-  const [page, setPage] = useState<number>(() => Number(getUrlParams().get('page')) || 1);
+  const [page, setPage] = useState<number>(() => Number(getUrlParams().get('page')) || 1)
   const [sortBy, setSortBy] = useState<NonNullable<TransactionFilters['sort_by']>>(() =>
     (getUrlParams().get('sort_by') as any) || 'created_at'
   );
@@ -59,6 +60,8 @@ export function Transactions() {
   });
 
   const debouncedSearch = useDebounce(searchDraft, 500);
+
+  const [selectedTransactionId, setSelectedTransactionId] =useState<number | null>(null);
 
   useEffect(() => {
     setAppliedFilters(prev => {
@@ -205,6 +208,7 @@ export function Transactions() {
       title: '',
       render: (_, row) => (
         <div className={shared.rowActions}>
+          <Button variant="secondary" onClick={() => setSelectedTransactionId(row.id)}>+</Button>
           <ButtonLink to={`/transactions/${row.id}/edit`} variant="secondary">Редактировать</ButtonLink>
           <Button variant="danger" onClick={() => handleDelete(row.id)} disabled={deletingId === row.id}>
             {deletingId === row.id ? '...' : '✕'}
@@ -345,9 +349,16 @@ export function Transactions() {
 
       {meta && !error && meta.total_pages > 1 && (
         <Pagination
-          currentPage={page}
+          page={page}
           totalPages={meta.total_pages}
           onPageChange={setPage}
+        />
+      )}
+      {selectedTransactionId !== null && (
+        <AddTransactionToGroup
+          transactionId={selectedTransactionId}
+          onClose={() => setSelectedTransactionId(null)}
+          onSuccess={reload}
         />
       )}
     </div>

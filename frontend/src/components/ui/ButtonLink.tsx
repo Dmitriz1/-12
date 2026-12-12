@@ -9,12 +9,15 @@ interface ButtonLinkProps extends LinkProps {
 export function ButtonLink({
   variant = 'primary',
   className = '',
+  children,
   ...rest
 }: ButtonLinkProps) {
   return (
     <Link
       className={`${styles.button} ${styles[variant]} ${className}`.trim()}
       {...rest}
-    />
+    >
+      {children}
+    </Link>
   );
 }

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.group import Group
+from app.models.group_member import GroupMember
 
 
 class GroupRepository:
@@ -15,8 +16,7 @@ class GroupRepository:
     async def create(self, name: str, user_id: int) -> Group:
         group = Group(name=name, owner_id=user_id)
         self.db.add(group)
-        await self.db.commit()
-        await self.db.refresh(group)
+        await self.db.flush()
         return group
 
     async def get_by_id(
@@ -30,6 +30,12 @@ class GroupRepository:
         )
         return result.scalar_one_or_none()
 
+    async def get_by_id_without_user_id(self, group_id: int) -> Group | None:
+        result = await self.db.execute(
+            select(Group).where(Group.id == group_id)
+        )
+        return result.scalar_one_or_none()
+
     async def get_all(
         self, 
         user_id: int,
@@ -39,8 +45,8 @@ class GroupRepository:
         sort_order: str,
         search: Optional[str] = None,
     ) -> tuple[list[Group], int]:
-        query=select(Group).where(Group.owner_id == user_id)
-        query_count=select(func.count(Group.id)).where(Group.owner_id == user_id)
+        query=select(Group).join(GroupMember).where(GroupMember.user_id == user_id)
+        query_count=select(func.count(Group.id)).join(GroupMember).where(GroupMember.user_id == user_id)
 
         if search:
             pattern = "%" + (
@@ -75,8 +81,6 @@ class GroupRepository:
             return None
         for key, value in data.items():
             setattr(group, key, value)
-        await self.db.commit()
-        await self.db.refresh(group)
         return group
 
     async def delete(self, group_id: int, user_id: int) -> bool:
@@ -84,5 +88,4 @@ class GroupRepository:
         if group is None:
             return False
         await self.db.delete(group)
-        await self.db.commit()
         return True

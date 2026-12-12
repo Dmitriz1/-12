@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.transaction import Transaction
+from app.schemas.input_data import TransactionFilters, TransactionSortParams 
 
 
 class TransactionRepository:
@@ -33,66 +34,45 @@ class TransactionRepository:
 
     def _filters(
         self,
-        user_id: int,
-        type: Optional[str] = None,
-        category: Optional[str] = None,
-        dt_from: Optional[datetime] = None,
-        dt_to: Optional[datetime] = None,
-        search: Optional[str] = None,
-        min_amount: Optional[float] = None,
-        max_amount: Optional[float] = None,
+        filters = TransactionFilters
     ) -> list:
-        filters = [Transaction.user_id == user_id]
-        if type:
-            filters.append(Transaction.type == type)
-        if category:
-            filters.append(Transaction.category == category)
-        if dt_from:
-            filters.append(Transaction.created_at >= dt_from)
-        if dt_to:
-            filters.append(Transaction.created_at <= dt_to)
-        if min_amount is not None:
-            filters.append(Transaction.amount >= min_amount)
-        if max_amount is not None:
-            filters.append(Transaction.amount <= max_amount)
-        if search:
+        filterslist = []
+        if filters.type:
+            filterslist.append(Transaction.type == filters.type)
+        if filters.category:
+            filterslist.append(Transaction.category == filters.category)
+        if filters.dt_from:
+            filterslist.append(Transaction.created_at >= filters.dt_from)
+        if filters.dt_to:
+            filterslist.append(Transaction.created_at <= filters.dt_to)
+        if filters.min_amount is not None:
+            filterslist.append(Transaction.amount >= filters.min_amount)
+        if filters.max_amount is not None:
+            filterslist.append(Transaction.amount <= filters.max_amount)
+        if filters.search:
             escaped = (
-                search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                filters.search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             )
             pattern = f"%{escaped}%"
-            filters.append(
+            filterslist.append(
                 or_(
                     Transaction.title.ilike(pattern, escape="\\"),
                     Transaction.category.ilike(pattern, escape="\\"),
                 )
             )
-        return filters
+        return filterslist
 
     async def get_all_transactions(
         self,
         user_id: int,
-        page: int,
-        per_page: int,
-        sort_by: str,
-        sort_order: str,
-        type: Optional[str] = None,
-        category: Optional[str] = None,
-        dt_from: Optional[datetime] = None,
-        dt_to: Optional[datetime] = None,
-        search: Optional[str] = None,
-        min_amount: Optional[float] = None,
-        max_amount: Optional[float] = None,
+        sort_params: TransactionSortParams,
+        filters: TransactionFilters
     ) -> tuple[list[Transaction], int]:
-        filters = self._filters(
-            user_id,
-            type=type,
-            category=category,
-            dt_from=dt_from,
-            dt_to=dt_to,
-            search=search,
-            min_amount=min_amount,
-            max_amount=max_amount,
-        )
+        filterslist = [
+            Transaction.user_id == user_id,
+            *self._filters(
+            filters=filters
+        )]
 
         sort_colums = {
             "id": Transaction.id,
@@ -101,17 +81,17 @@ class TransactionRepository:
             "amount": Transaction.amount,
             "created_at": Transaction.created_at
         }
-        column = sort_colums[sort_by]
+        column = sort_colums[sort_params.sort_by]
 
         total = await self.db.execute(
-            select(func.count(Transaction.id)).where(*filters)
+            select(func.count(Transaction.id)).where(*filterslist)
         )
         query = (
             select(Transaction)
-            .where(*filters)
-            .order_by(column.desc() if sort_order == "desc" else column.asc())
-            .offset((page - 1) * per_page)
-            .limit(per_page)
+            .where(*filterslist)
+            .order_by(column.desc() if sort_params.sort_order == "desc" else column.asc())
+            .offset((sort_params.page - 1) * sort_params.per_page)
+            .limit(sort_params.per_page)
         )
         result = await self.db.execute(query)
         return list(result.scalars().all()), total.scalar_one()

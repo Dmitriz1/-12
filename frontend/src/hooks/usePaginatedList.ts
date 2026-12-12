@@ -4,7 +4,7 @@ import type { PaginatedResponse } from '../types';
 
 type Fetcher<T, P> = (params: P, signal: AbortSignal) => Promise<PaginatedResponse<T>>;
 
-export function usePaginatedList<T, P extends object>(fetcher: Fetcher<T, P>, params: P) {
+export function usePaginatedList<T, P extends object>(fetcher: Fetcher<T, P>, params: P, dependencies: unknown[] = []) {
   const [data, setData] = useState<PaginatedResponse<T> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export function usePaginatedList<T, P extends object>(fetcher: Fetcher<T, P>, pa
       });
 
     return () => controller.abort();
-  }, [paramsKey, reloadToken]);
+  }, [paramsKey, reloadToken, ...dependencies]);
 
   const reload = useCallback(() => setReloadToken((t) => t + 1), []);
 

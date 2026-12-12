@@ -88,7 +88,14 @@ export function GroupsList() {
 
   const columns: Column<Group>[] = [
     { key: 'id', id: 'id', title: header('ID', 'id') },
-    { key: 'name', title: header('Название', 'name') },
+    { key: 'name',
+      title: header('Название', 'name'),
+      render: (name, row) => (
+        <ButtonLink to={`/groups/${row.id}`} variant="secondary">
+          {name}
+        </ButtonLink>
+      ),
+    },
     {
       key: 'id',
       id: 'actions',

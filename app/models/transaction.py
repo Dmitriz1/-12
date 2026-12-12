@@ -1,6 +1,8 @@
+from datetime import datetime
+
 from sqlalchemy import Column, Integer, String, Numeric, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
-from datetime import datetime
+
 from app.database import Base
 
 
@@ -17,3 +19,4 @@ class Transaction(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
 
     user = relationship("User", back_populates="transactions")
+    group_transactions = relationship("GroupTransaction", back_populates="transaction")

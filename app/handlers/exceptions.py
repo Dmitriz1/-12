@@ -15,6 +15,16 @@ async def not_found_handler(request: Request, exc: NotFoundError):
         content=response.model_dump()
     )
 
+async def forbidden_error_handler(request: Request, exc: NotFoundError):
+    response = ErrorResponse(
+        detail= str(exc),
+        error_code= "FORBIDDEN",
+    )
+    return JSONResponse(
+        status_code=403,
+        content=response.model_dump()
+    )
+
 async def validation_error_handler(request: Request, exc: RequestValidationError):
     errors = exc.errors()
     response = ErrorResponse(

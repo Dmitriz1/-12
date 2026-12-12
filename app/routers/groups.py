@@ -1,5 +1,5 @@
 from typing import Optional
-from fastapi import APIRouter, Depends, status, Query, HTTPException
+from fastapi import APIRouter, Depends, status, Query
 
 from app.routers.auth import auth_required
 from app.schemas.group import GroupCreate, GroupResponse, GroupUpdate, GroupResponseMetaData

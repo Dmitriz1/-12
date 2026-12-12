@@ -9,6 +9,7 @@ from app.models.transaction import Transaction
 from app.repositories.transactionrepo import TransactionRepository
 from app.schemas.transaction import TransactionResponseMetaData
 from app.exceptions.custom_exceptions import NotFoundError, BadRequestError
+from app.schemas.input_data import TransactionFilters, TransactionSortParams
 
 class TransactionService:
     allowed_sort_fields = ["id", "title", "category", "amount", "created_at"]
@@ -25,36 +26,18 @@ class TransactionService:
     async def get_transactions(
         self,
         user_id: int,
-        page: int,
-        per_page: int,
-        sort_by: str,
-        sort_order: str,
-        type: Optional[str] = None,
-        category: Optional[str] = None,
-        dt_from: Optional[datetime] = None,
-        dt_to: Optional[datetime] = None,
-        search: Optional[str] = None,
-        min_amount: Optional[float] = None,
-        max_amount: Optional[float] = None,
+        sort_params: TransactionSortParams,
+        filters: TransactionFilters
     ) -> TransactionResponseMetaData:
-        if sort_by not in self.allowed_sort_fields:
-            raise BadRequestError(f"invalid sort field {sort_by}", "sort_by")
-        if min_amount is not None and max_amount is not None and min_amount > max_amount:
+        if sort_params.sort_by not in self.allowed_sort_fields:
+            raise BadRequestError(f"invalid sort field {sort_params.sort_by}", "sort_by")
+        if filters.min_amount is not None and filters.max_amount is not None and filters.min_amount > filters.max_amount:
             raise BadRequestError("min_amount must be less than or equal to max_amount", "min_amount")
 
         transactions, total = await self.tx_repo.get_all_transactions(
             user_id,
-            category=category,
-            dt_from=dt_from,
-            dt_to=dt_to,
-            type=type,
-            page=page,
-            per_page=per_page,
-            sort_by=sort_by,
-            sort_order=sort_order,
-            search=search,
-            min_amount=min_amount,
-            max_amount=max_amount,
+            filters=filters,
+            sort_params=sort_params
         )
         return {
         "items":
@@ -70,9 +53,9 @@ class TransactionService:
             for t in transactions
         ],
         "total": total,
-        "page": page,
-        "per_page": per_page,
-        "total_pages": (total + per_page - 1) // per_page
+        "page": sort_params.page,
+        "per_page": sort_params.per_page,
+        "total_pages": (total + sort_params.per_page - 1) // sort_params.per_page
         }
 
     async def get_transactions_for_export(

@@ -12,3 +12,5 @@ class Group(Base):
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)
 
     owner = relationship("User", back_populates="groups")
+    group_members = relationship("GroupMember", back_populates="group", cascade="all, delete-orphan")
+    group_transactions = relationship("GroupTransaction", back_populates="group", cascade="all, delete-orphan")
