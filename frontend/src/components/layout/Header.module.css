@@ -1,5 +1,6 @@
 .navbar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   padding: 12px 24px;
@@ -16,6 +17,7 @@
 
 .links {
   display: flex;
+  flex-wrap: wrap;
   gap: 16px;
   align-items: center;
 }

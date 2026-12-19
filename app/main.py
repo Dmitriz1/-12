@@ -7,6 +7,7 @@ from app.models import group, transaction, user
 from app.routers import ai, analytics, auth, groups, transactions, group_transactions, group_members, users
 from app.handlers import exceptions
 from app.exceptions import custom_exceptions
+from app.reports import router as reports
 
 app = FastAPI()
 
@@ -28,6 +29,7 @@ app.include_router(auth.router)
 app.include_router(transactions.router)
 app.include_router(groups.router)
 app.include_router(analytics.router)
+app.include_router(reports.router)
 app.include_router(ai.router)
 app.include_router(group_transactions.router)
 app.include_router(group_members.router)

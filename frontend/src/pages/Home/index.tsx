@@ -1,9 +1,12 @@
 import { useAuth } from '../../hooks/useAuth';
+import { Dashboard } from '../Reports/Dashboard';
 import { ButtonLink } from '../../components/ui/ButtonLink';
 import styles from './Home.module.css';
 
 export function Home() {
   const { isAuthenticated } = useAuth();
+
+  if (isAuthenticated) return <Dashboard />;
 
   return (
     <div className={styles.home}>
@@ -12,16 +15,10 @@ export function Home() {
         Учёт доходов и расходов, аналитика и персональные AI-рекомендации
       </p>
       <div className={styles.actions}>
-        {isAuthenticated ? (
-          <ButtonLink to="/transactions">Перейти к транзакциям</ButtonLink>
-        ) : (
-          <>
-            <ButtonLink to="/login">Войти</ButtonLink>
-            <ButtonLink to="/register" variant="ghost">
-              Регистрация
-            </ButtonLink>
-          </>
-        )}
+        <ButtonLink to="/login">Войти</ButtonLink>
+        <ButtonLink to="/register" variant="ghost">
+          Регистрация
+        </ButtonLink>
       </div>
     </div>
   );

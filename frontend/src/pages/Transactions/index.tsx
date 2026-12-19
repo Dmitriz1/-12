@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useCallback, type FormEvent } from 'react';
 import { transactionsApi } from '../../api/transactions';
+import { reportsApi } from '../../api/reports';
 import { useTransactions } from '../../hooks/useTransactions';
 import { useNotification } from '../../components/Notification/NotificationContext';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -64,6 +65,7 @@ export function Transactions() {
   const [selectedTransactionId, setSelectedTransactionId] =useState<number | null>(null);
 
   useEffect(() => {
+    if (debouncedSearch.trim().length === 1) return;
     setAppliedFilters(prev => {
       if (prev.search === debouncedSearch.trim()) return prev;
       setPage(1);
@@ -121,6 +123,10 @@ export function Transactions() {
 
   const handleApplyFilters = (e: FormEvent) => {
     e.preventDefault();
+    if (searchDraft.trim().length === 1) {
+      showNotification('Введите минимум 2 символа для поиска', 'error');
+      return;
+    }
     if (minAmountDraft && maxAmountDraft && Number(minAmountDraft) > Number(maxAmountDraft)) {
       showNotification('Минимальная сумма не может быть больше максимальной', 'error');
       return;
@@ -162,7 +168,7 @@ export function Transactions() {
     try {
       setDeletingId(id);
       await transactionsApi.delete(id);
-      showNotification('Транзакция успешно удалена', 'success');
+      showNotification('Транзакция удалена', 'success');
       reload();
     } catch (err) {
       showNotification(handleApiError(err), 'error');
@@ -174,6 +180,14 @@ export function Transactions() {
   const activeChips = useMemo(() => {
     return Object.entries(appliedFilters).filter(([_, val]) => val !== '');
   }, [appliedFilters]);
+
+  const downloadInvoice = async (id: number) => {
+    try {
+      await reportsApi.invoice(id);
+    } catch {
+      showNotification('Не удалось скачать квитанцию', 'error');
+    }
+  };
 
   const columns: Column<Transaction>[] = [
     { key: 'title', title: <SortableHeader label="Название" field="title" sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} /> },
@@ -209,8 +223,9 @@ export function Transactions() {
       render: (_, row) => (
         <div className={shared.rowActions}>
           <Button variant="secondary" onClick={() => setSelectedTransactionId(row.id)}>+</Button>
-          <ButtonLink to={`/transactions/${row.id}/edit`} variant="secondary">Редактировать</ButtonLink>
-          <Button variant="danger" onClick={() => handleDelete(row.id)} disabled={deletingId === row.id}>
+          <Button variant="secondary" aria-label={`Скачать PDF для ${row.title}`} onClick={() => downloadInvoice(row.id)}>Скачать PDF</Button>
+          <ButtonLink to={`/transactions/${row.id}/edit`} aria-label={`Редактировать ${row.title}`} variant="secondary">Редактировать</ButtonLink>
+          <Button variant="danger" aria-label={`Удалить ${row.title}`} onClick={() => handleDelete(row.id)} disabled={deletingId === row.id}>
             {deletingId === row.id ? '...' : '✕'}
           </Button>
         </div>
@@ -230,7 +245,7 @@ export function Transactions() {
       <section className={styles.panel} style={{ marginBottom: '16px' }}>
         <form className={shared.toolbar} onSubmit={handleApplyFilters} aria-label="Панель фильтров">
           <div className={shared.toolbarGrow}>
-            <label htmlFor="search-field" className={inputStyles.label}>Поиск (Текст)</label>
+            <label htmlFor="search-field" className={inputStyles.label}>Поиск</label>
             <input
               id="search-field"
               className={inputStyles.input}
@@ -250,7 +265,7 @@ export function Transactions() {
             />
           </div>
           <div>
-            <label htmlFor="type-field" className={inputStyles.label}>Тип операции</label>
+            <label htmlFor="type-field" className={inputStyles.label}>Тип</label>
             <select
               id="type-field"
               className={inputStyles.input}
@@ -284,7 +299,7 @@ export function Transactions() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
-            <Button type="submit" variant="primary">Применить</Button>
+            <Button type="submit" variant="primary">Применить фильтры</Button>
             <Button type="button" variant="secondary" onClick={handleResetAll}>Сбросить</Button>
           </div>
         </form>
@@ -321,7 +336,7 @@ export function Transactions() {
 
       {error && (
         <div style={{ textAlign: 'center', padding: '24px', color: 'red' }}>
-          <p>{error}</p>
+          <p role="alert">{error}</p>
           <Button variant="secondary" onClick={reload} style={{ marginTop: '8px' }}>
             Повторить
           </Button>
@@ -330,7 +345,7 @@ export function Transactions() {
 
       {!loading && !error && transactions.length === 0 && (
         <div style={{ textAlign: 'center', padding: '24px' }}>
-          <p>Транзакции не найдены по выбранным фильтрам.</p>
+          <p>{activeChips.length ? 'Транзакций пока нет по выбранным фильтрам.' : 'Транзакций пока нет'}</p>
           {activeChips.length > 0 && (
             <Button variant="secondary" onClick={handleResetAll} style={{ marginTop: '8px' }}>
               Сбросить фильтры
@@ -340,11 +355,13 @@ export function Transactions() {
       )}
 
       {!loading && !error && transactions.length > 0 && (
-        <Table
-          data={transactions}
-          columns={columns}
-          rowKey={(tx) => tx.id}
-        />
+        <div style={{ overflowX: 'auto' }}>
+          <Table
+            data={transactions}
+            columns={columns}
+            rowKey={(tx) => tx.id}
+          />
+        </div>
       )}
 
       {meta && !error && meta.total_pages > 1 && (

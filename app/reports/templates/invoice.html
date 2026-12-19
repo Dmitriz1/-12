@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <style>
+    @page { size: A4; margin: 24mm; }
+    body { font: 12pt sans-serif; color: #172554; }
+    h1 { font-size: 22pt; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th, td { padding: 12pt; border-bottom: 1px solid #dbeafe; overflow-wrap: break-word; }
+    th { width: 30%; text-align: left; }
+    tr:last-child { background: #eff6ff; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <p>Finance Manager</p>
+  <h1>{{ title }}</h1>
+  <table>
+    {% for label, value in fields.items() %}
+    <tr><th>{{ label }}</th><td>{{ value }}</td></tr>
+    {% endfor %}
+  </table>
+</body>
+</html>

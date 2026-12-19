@@ -103,12 +103,10 @@ class TransactionRepository:
         dt_from: Optional[datetime] = None,
         dt_to: Optional[datetime] = None,
     ) -> list[Transaction]:
-        filters = self._filters(
-            user_id, category=category, dt_from=dt_from, dt_to=dt_to
-        )
+        filters = TransactionFilters(category=category, dt_from=dt_from, dt_to=dt_to)
         result = await self.db.execute(
             select(Transaction)
-            .where(*filters)
+            .where(Transaction.user_id == user_id, *self._filters(filters))
             .order_by(Transaction.created_at.desc())
         )
         return list(result.scalars().all())

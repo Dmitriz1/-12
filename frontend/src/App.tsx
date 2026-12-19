@@ -7,6 +7,7 @@ import { Register } from './pages/Register';
 import { Transactions } from './pages/Transactions';
 import { TransactionFormPage } from './pages/Transactions/TransactionFormPage';
 import { Analytics } from './pages/Analytics';
+import { Reports } from './pages/Reports';
 import { GroupsList, GroupForm, GroupTransactionsUsers } from './pages/Groups';
 import { NotFound } from './pages/NotFound';
 
@@ -22,6 +23,14 @@ export function App() {
           element={
             <ProtectedRoute>
               <Transactions />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/reports"
+          element={
+            <ProtectedRoute>
+              <Reports />
             </ProtectedRoute>
           }
         />

@@ -70,6 +70,7 @@ class AnalyticsRepository:
         stmt = (
             select(
                 Transaction.type,
+                func.count(Transaction.id).label("count"),
                 func.sum(Transaction.amount).label("total"),
             )
             .where(
@@ -78,6 +79,25 @@ class AnalyticsRepository:
                 Transaction.created_at <= dt_to,
             )
             .group_by(Transaction.type)
+        )
+        result = await self.db.execute(stmt)
+        return result.all()
+
+    async def category_report(self, user_id: int, dt_from: datetime, dt_to: datetime, type: str):
+        stmt = (
+            select(
+                Transaction.category,
+                func.count(Transaction.id).label("count"),
+                func.sum(Transaction.amount).label("total"),
+                func.round(func.avg(Transaction.amount), 2).label("average"),
+            )
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.type == type,
+                Transaction.created_at.between(dt_from, dt_to),
+            )
+            .group_by(Transaction.category)
+            .order_by(func.sum(Transaction.amount).desc(), Transaction.category)
         )
         result = await self.db.execute(stmt)
         return result.all()
